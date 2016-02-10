@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>TEMP/CTRL</title>
+    <link rel="stylesheet" href="rb-switcher.css" />
+    <link rel="stylesheet" href="control.css" />
+    <script src="declare.js"></script>    
+    <script src="control.js"></script>
+    
+  </head>
+  <body>
+    <h1>TEMP/CTRL &mdash;
+      off 
+    <label class="rb-switcher red"><input type="checkbox" name="power" id="power" value="power" /><i></i></label> on</h1>
+
+    <div id="time-temp">
+      <canvas id="status" width="200" height="100" style="border:1px solid #000000;"></canvas>
+      <p>
+      <button id="rr">&lt;&lt;</button>
+      <button id="r">&lt</button>
+      <input id="time" type="textbox" disabled="disabled" value="0:00" />
+      <button id="f">&gt</button>
+      <button id="ff">&gt;&gt;</button>
+      </p>
+      <p><label for="profile"><br/>Time vs Temp</label>: <input id="profile" type="textbox" placeholder="time0,temp0 time1,temp1 ...." /></p>
+    </div>
+    <div id="pid">
+    <p><label for="kp">K<sub>P</sub></label>: <input id="kp" type="textbox" value="1.0" ></p>
+    <p><label for="ki">K<sub>I</sub></label>: <input id="ki" type="textbox" value="0.0" ></p>
+    <p><label for="kd">K<sub>D</sub></label>: <input id="kd" type="textbox" value="0.0" ></p>    
+    </div>
+    <textarea id="log" rows="80" cols="40">
+    </textarea>
+  </body>
+</html>
+
