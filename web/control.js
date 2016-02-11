@@ -75,7 +75,56 @@ Number.prototype = {
     }
 }
 
-var powerChange = function(event) { log.info("power: " + (event.target.checked ? "on" : "off")); }
+function Switch(id,enabled,disabled,checked) {
+    var element=document.getElementById(id);
+    var controller=this;
+    this._element = element;
+    this._enabled = enabled;
+    this._disabled = disabled;
+
+    var label = document.createElement("label");
+    for (var i=0; i<element.classList.length; ++i) {
+        label.classList.add(element.classList.item(i));
+    }
+    label.classList.add("rb-switcher");
+
+    var checkbox = document.createElement("input");
+    checkbox.setAttribute("type","checkbox");
+    checkbox.setAttribute("checked",checked);
+    checkbox.setAttribute("id",id+"_input");
+    checkbox.onclick = function(event) {
+        controller.value = event.target.checked;
+    }
+    this._checkbox = checkbox;
+
+    var i = document.createElement("i");
+    label.appendChild(checkbox);
+    label.appendChild(i);
+    element.appendChild(label);
+
+    var status = document.getElementById(id+"_status");
+    if (status == null) {
+        status = document.createElement("span");
+        status.setAttribute("id",id+"_status");
+        element.appendChild(status);
+    }
+    this._status = status;
+
+    controller.value = checked;
+}
+
+Switch.prototype = {
+    get value() {
+        return this._checkbox.checked;
+    },
+    set value(to) {
+        to = to ? true : false;
+        this._checkbox.checked = to;
+        this._status.innerHTML = to ? this._enabled : this._disabled;
+    }
+}
+
+var power = null;
 
 var kp = null;
 var ki = null;
@@ -86,8 +135,7 @@ var profileChange = function(event) { log.info("profile: " + (event.target.value
 var setup=function() {
     log=new Log("log");
     log.info("setup()");
-    document.getElementById("power").onclick = powerChange;
-    document.getElementById("profile").onchange = profileChange;    
+    power = new Switch("power","on","off",false);
     kp=new Number("kp");
     ki=new Number("ki");
     kd=new Number("kd");
