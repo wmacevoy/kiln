@@ -34,3 +34,29 @@ double Profile::operator()(double t) const {
   double k=(k1)*(t-t0)/(t1-t0)+(k0)*(t1-t)/(t1-t0);
   return k;
 }
+
+void time(double sec);
+void temp(double kel);
+
+void Profile::print()
+{
+  if (nTimeVsTemps < 2) {
+    Serial.print("only ");
+    Serial.print(nTimeVsTemps);
+    Serial.println(F(" of at least 2 set points."));
+  } else {
+    Serial.println(F("StartTime,StartTemp,Duration,EndTime,EndTemp"));
+    for (int i=1; i<nTimeVsTemps; ++i) {
+      time(timeVsTemps[i-1].time);
+      Serial.print(",");
+      temp(timeVsTemps[i-1].temp);
+      Serial.print(",");
+      time(timeVsTemps[i].time-timeVsTemps[i-1].time);
+      Serial.print(",");      
+      time(timeVsTemps[i].time);
+      Serial.print(",");
+      temp(timeVsTemps[i].temp);
+      Serial.println();
+    }
+  }
+}

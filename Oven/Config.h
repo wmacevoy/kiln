@@ -5,6 +5,7 @@
 struct Config {
   enum { BASE = 0 };
   char version[4];
+  char tempUnit;
   double Kp,Ki,Kd;
   Profile profile;
   Config();

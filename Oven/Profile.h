@@ -1,13 +1,13 @@
 #pragma once
 
-#define H(h) (double(h)*3600.0)
-#define M(m) (double(m)*60.0)
-#define S(s) (double(s))
-#define HMS(h,m,s) (H(h)+M(m)+S(s))
+#define H2S(h) (double(h)*3600.0)
+#define M2S(m) (double(m)*60.0)
+#define S2S(s) (double(s))
+#define HMS(h,m,s) (H2S(h)+M2S(m)+S2S(s))
 
-#define K(k) (double(k))
-#define C(c) (double(c)+273.16)
-#define F(f) ((5.0/9.0)*double(f-32.0)+273.16)
+#define K2K(k) (double(k))
+#define C2K(c) (double(c)+273.16)
+#define F2K(f) ((5.0/9.0)*double(f-32.0)+273.16)
 
 struct Profile {
   enum { maxTimeVsTemps = 16 };
@@ -20,6 +20,7 @@ struct Profile {
   Profile();
   Profile& add(double delta, double temp);
   void reset();
+  void print();
   double operator()(double t) const;
 };
 

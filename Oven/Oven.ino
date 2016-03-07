@@ -82,6 +82,7 @@ double t=0;
 double t0=0;
 double pidTimeout=0;
 double serialTimeout=0;
+double serialInterval=5;
 
 void setup()
 {
@@ -125,6 +126,18 @@ bool num(char *&str, double &val, char &unit)
   return digits;
 }
 
+void time(double sec)
+{
+  int min=floor(sec/60); sec=sec-60*min;
+  int hrs=floor(min/60); min=min-60*hrs;
+
+  if (hrs>0) { Serial.print(hrs); Serial.print('h'); }
+  if (min>0) { Serial.print(min); Serial.print('m'); }
+  if (sec>0 || (hrs == 0 && min == 0)) {
+    Serial.print(sec,0); Serial.print('s');
+  }
+}
+
 bool time(char *&str, double &sec)
 {
   while (*str == ' ') ++str;
@@ -132,12 +145,24 @@ bool time(char *&str, double &sec)
   sec=0;
   double val; char unit;
   while (num(str,val,unit)) {
-    if (unit == 'h') { sec += H(val); }
-    else if (unit == 'm') { sec += M(val); }
-    else if (unit == 's') { sec += S(val); }
+    if (unit == 'h') { sec += H2S(val); }
+    else if (unit == 'm') { sec += M2S(val); }
+    else if (unit == 's') { sec += S2S(val); }
     else { return false; }
   }
   return true;
+}
+
+void temp(double kel)
+{
+  double cel=kel-273.16;
+  double fah=(9.0/5.0)*cel+32.0;
+  if (config.tempUnit == 'c') {
+    Serial.print(cel,1); Serial.print("c/");
+  }
+  if (config.tempUnit == 'f') {
+    Serial.print(fah,1); Serial.print("f");
+  }
 }
 
 bool temp(char *&str, double &kel)
@@ -147,9 +172,9 @@ bool temp(char *&str, double &kel)
   kel=0;
   double val; char unit;
   while (num(str,val,unit)) {
-    if (unit == 'k') { kel += K(val); }
-    else if (unit == 'c') { kel += C(val); }
-    else if (unit == 'f') { kel += F(val); }
+    if (unit == 'k') { kel += K2K(val); }
+    else if (unit == 'c') { kel += C2K(val); }
+    else if (unit == 'f') { kel += F2K(val); }
     else { return false; }
   }
   return true;
@@ -160,6 +185,22 @@ void cmd(char *&str) {
   if (strncmp(str,"reset",5)==0) { str += 5; config.reset(); pidSetup(); return; }
   else if (strncmp(str,"save",4)==0) { str += 4; config.save(); return; }
   else if (strncmp(str,"load",4)==0) { str += 4; config.load(); pidSetup(); return; }
+  else if (strncmp(str,"fahrenheit",10)==0) { str += 10; config.tempUnit='f'; return; }
+  else if (strncmp(str,"celcius",7)==0) { str += 7; config.tempUnit='c'; return; }    
+  else if (strncmp(str,"print",5)==0) {
+    str += 5;
+    if (strncmp(str,"=",1)==0) {
+      str += 1;
+      time(str,serialInterval);
+      serialTimeout=t;
+      return;
+    }
+    if (strncmp(str,"?",1)==0) {
+      str += 1;
+      Serial.print("print"); Serial.print('=');
+      Serial.println(serialInterval,1);
+    }
+  }
   else if (strncmp(str,"tuning",6)==0) {
     str += 6;
     if (strncmp(str,"=true",5)==0) { str += 5; tuning=true; return; }
@@ -210,24 +251,16 @@ void cmd(char *&str) {
     }
     if (strncmp(str,"?",1)==0) {
       str += 1;
+      config.profile.print();
       Serial.print("profile"); Serial.print('=');
       for (int i=0; i<config.profile.nTimeVsTemps; ++i) {
         double sec=config.profile.timeVsTemps[i].time-(i>0?config.profile.timeVsTemps[i-1].time:0.0);
-        int min=floor(sec/60); sec=sec-60*min;
-        int hrs=floor(min/60); min=min-60*hrs;
-
-        double kel=config.profile.timeVsTemps[i].temp;
-        double cel=kel-273.16;
-        double fah=(9.0/5.0)*cel+32.0;
-
         if (i > 0) Serial.print(' ');
-        if (hrs>0) { Serial.print(hrs); Serial.print('h'); }
-        if (min>0) { Serial.print(min); Serial.print('m'); }
-        if (sec>0 || (hrs == 0 && min == 0)) { Serial.print(sec,0); Serial.print('s'); }
+        time(sec);
         Serial.print(' ');
-        Serial.print(cel,1); Serial.print("c/");
-        Serial.print(fah,1); Serial.print("f");
+        temp(config.profile.timeVsTemps[i].temp);
       }
+      Serial.println();
       return;
     }
   }
@@ -243,28 +276,24 @@ void serialLoop()
 {
   if(Serial.available()) {
     char b = Serial.read();
-    if (b == '\r' || b == '\n') { 
-      char *str=cmdStr;
-      Serial.print("Command: '"); Serial.print(str); Serial.println("'");
-      while (*str != 0) cmd(str);
+    if (b == '\r' || b == '\n') {
+      for (char *str=cmdStr; *str != 0; ) cmd(str);
       cmdLen=0; 
-    } else if (cmdLen+1 < sizeof(cmdStr)) {
+    } else if (cmdLen < sizeof(cmdStr)-1) {
       cmdStr[cmdLen]=b;
       ++cmdLen;
       cmdStr[cmdLen]=0;
     }
   }
   if (t >= serialTimeout) {
-    serialTimeout += 5;
-    Serial.print(" t=");
-    Serial.print(t,1);
-    Serial.print(" goal=");
-    Serial.print(temperatureGoal,1);
-    Serial.print(" measured=");
-    Serial.print(temperatureMeasured,1);
-    Serial.print(" rel_err=");
-    Serial.print((temperatureMeasured-temperatureGoal)/temperatureGoal,6);
-    Serial.print(" duty="); Serial.print(powerOutput/255.0,3);
+    serialTimeout += serialInterval;
+    Serial.print(F(" t=")); time(t);
+    Serial.print(F(" goal=")); temp(temperatureGoal);
+    Serial.print(F(" measured=")); temp(temperatureMeasured);
+    Serial.print(F(" rel_err="));
+    double rel_err=(temperatureMeasured-temperatureGoal)/temperatureGoal;
+    Serial.print(rel_err,6);
+    Serial.print(F(" duty=")); Serial.print(powerOutput/255.0,3);
     Serial.println();
   }
 }
@@ -296,13 +325,13 @@ void tuneLoop()
     pidATune.SetOutputStep(20);
     pidATune.SetLookbackSec(10);
     pidATune.SetControlType(1);
-    Serial.println("started tune.");
+    Serial.println(F("started tune."));
   }
 
   if (last == true && tuning == false) {
     pidATune.Cancel();
     pid.SetMode(pidMode);
-    Serial.println("stopped tune.");
+    Serial.println(F("stopped tune."));
   }
 
   if (tuning) {
@@ -312,10 +341,10 @@ void tuneLoop()
       config.Kp = pidATune.GetKp();
       config.Ki = pidATune.GetKi();
       config.Kd = pidATune.GetKd();
-      Serial.print("Auto Tune");
-      Serial.print(" Kp="); Serial.print(config.Kp,4);
-      Serial.print(" Ki="); Serial.print(config.Ki,4);
-      Serial.print(" Kd="); Serial.print(config.Kd,4);
+      Serial.print(F("Auto Tune"));
+      Serial.print(F(" kp=")); Serial.print(config.Kp,4);
+      Serial.print(F(" ki=")); Serial.print(config.Ki,4);
+      Serial.print(F(" kd=")); Serial.print(config.Kd,4);
       Serial.println();
       pid.SetMode(pidMode);
       pid.SetTunings(config.Kp,config.Ki,config.Kd);

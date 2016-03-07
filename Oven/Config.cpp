@@ -35,17 +35,18 @@ void Config::save() {
 
 void Config::reset() {
   memset(version,0,sizeof(version));
-  strncpy(version,"1.0",sizeof(version));
+  strncpy(version,"0.0",sizeof(version));
+  tempUnit='f';
   Kp=1.0;
   Ki=2.5;
   Kd=0.5;
   profile.reset();
   profile
-    .add(HMS( 0, 0, 0), F( 100))
-    .add(HMS( 0,15, 0), F( 500))
-    .add(HMS( 0,45, 0), F(1000))
-    .add(HMS( 0,15, 0), F(1400))
-    .add(HMS( 0,15, 0), F(1400))
-    .add(HMS( 0,20, 0), F( 920))
-    .add(HMS( 2,00, 0), F( 400));
+    .add(HMS( 0, 0, 0), F2K( 100))
+    .add(HMS( 0,15, 0), F2K( 500))
+    .add(HMS( 0,45, 0), F2K(1000))
+    .add(HMS( 0,15, 0), F2K(1400))
+    .add(HMS( 0,15, 0), F2K(1400))
+    .add(HMS( 0,20, 0), F2K( 920))
+    .add(HMS( 2,00, 0), F2K( 400));
 }

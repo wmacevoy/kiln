@@ -10,6 +10,9 @@ the temperature profile.  A serial command sequence controls the settings.
 * `reset` -- reset to factory (but you must explicitly save to eprom)
 * `save`  -- save config to eprom.
 * `load`  -- load from eprom (version must match)
+* `fahrenheit`  -- use fahrenheit
+* `celcius`  -- use celcius
+* `load`  -- load from eprom (version must match)
 * `tuning[?/=true/=false]` -- print/set/clear auto tune (not very effective)
 * `kX[?/=num]` -- print or set PID parameter (X = p,i, or d)
 * `t[?=num[h/m/s]]` -- print or set time (ex: `t=3h15m` or `t=33.33s`)
