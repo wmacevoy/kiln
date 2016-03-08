@@ -7,6 +7,8 @@ the temperature profile.  A serial command sequence controls the settings.
 
 # Commands
 
+* `help`  -- print some help
+* `print=num[h/m/s]` -- set print status interval
 * `reset` -- reset to factory (but you must explicitly save to eprom)
 * `save`  -- save config to eprom.
 * `load`  -- load from eprom (version must match)
