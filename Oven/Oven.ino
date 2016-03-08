@@ -82,7 +82,6 @@ double t=0;
 double t0=0;
 double pidTimeout=0;
 double serialTimeout=0;
-double serialInterval=5;
 
 void setup()
 {
@@ -180,9 +179,32 @@ bool temp(char *&str, double &kel)
   return true;
 }
 
+void help() {
+  Serial.println(F("help  -- print some help"));
+  Serial.println(F("print=num[h/m/s] -- set print status interval"));
+  Serial.println(F("reset -- reset to factory (but you must explicitly save to eprom)"));
+  Serial.println(F("save  -- save config to eprom"));
+  Serial.println(F("load  -- load from eprom (version must match)"));
+  Serial.println(F("fahrenheit -- use fahrenheit"));
+  Serial.println(F("celcius -- use celcius"));
+  Serial.println(F("load -- load from eprom (version must match)"));
+  Serial.println(F("tuning[?/=true/=false] -- print/set/clear auto tune (not very effective)"));
+  Serial.println(F("kX[?/=num] -- print or set PID parameter (X = p,i, or d)"));
+  Serial.println(F("t[?=num[h/m/s]] -- print or set time (ex: 't=3h15m' or 't=33.33s')"));
+  Serial.println(F("profile[?/=..] -- print or set temp profile.  "));
+  Serial.println(F("  'profile=1m 25c 0.5h 1000f 1h30m 25c' would be off for 1 minutes, "));
+  Serial.println(F("  then start at 1m at 25c increasing to 1000f at 31m then decreasing"));
+  Serial.println(F("  to 25c at 2h1m when it turns off.  Valid time units are h, m, and s."));
+  Serial.println(F("  Valid temp units are k, c, and f."));
+  Serial.println(F(""));
+  Serial.println(F("A command must be less than 80 characters and the temperature profile must"));
+  Serial.println(F("have less than 16 time/temp set points."));
+}
+
 void cmd(char *&str) {
   while (*str == ' ') ++str;
-  if (strncmp(str,"reset",5)==0) { str += 5; config.reset(); pidSetup(); return; }
+  if (strncmp(str,"help",4)==0) { str += 4; help(); return; }  
+  else if (strncmp(str,"reset",5)==0) { str += 5; config.reset(); pidSetup(); return; }
   else if (strncmp(str,"save",4)==0) { str += 4; config.save(); return; }
   else if (strncmp(str,"load",4)==0) { str += 4; config.load(); pidSetup(); return; }
   else if (strncmp(str,"fahrenheit",10)==0) { str += 10; config.tempUnit='f'; return; }
@@ -191,14 +213,14 @@ void cmd(char *&str) {
     str += 5;
     if (strncmp(str,"=",1)==0) {
       str += 1;
-      time(str,serialInterval);
+      time(str,config.serialInterval);
       serialTimeout=t;
       return;
     }
     if (strncmp(str,"?",1)==0) {
       str += 1;
       Serial.print("print"); Serial.print('=');
-      Serial.println(serialInterval,1);
+      Serial.println(config.serialInterval,1);
     }
   }
   else if (strncmp(str,"tuning",6)==0) {
@@ -286,7 +308,7 @@ void serialLoop()
     }
   }
   if (t >= serialTimeout) {
-    serialTimeout += serialInterval;
+    serialTimeout += config.serialInterval;
     Serial.print(F(" t=")); time(t);
     Serial.print(F(" goal=")); temp(temperatureGoal);
     Serial.print(F(" measured=")); temp(temperatureMeasured);
