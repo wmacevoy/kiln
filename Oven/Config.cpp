@@ -37,6 +37,7 @@ void Config::reset() {
   memset(version,0,sizeof(version));
   strncpy(version,"0.0",sizeof(version));
   tempUnit='f';
+  serialInterval=10;
   Kp=1.0;
   Ki=2.5;
   Kd=0.5;
