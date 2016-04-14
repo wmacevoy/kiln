@@ -157,7 +157,7 @@ void temp(double kel)
   double cel=kel-273.16;
   double fah=(9.0/5.0)*cel+32.0;
   if (config.tempUnit == 'c') {
-    Serial.print(cel,1); Serial.print("c/");
+    Serial.print(cel,1); Serial.print("c");
   }
   if (config.tempUnit == 'f') {
     Serial.print(fah,1); Serial.print("f");
@@ -179,7 +179,7 @@ bool temp(char *&str, double &kel)
   return true;
 }
 
-void help() {
+bool cmd_help(char *& str) {
   Serial.println(F("help  -- print some help"));
   Serial.println(F("print=num[h/m/s] -- set print status interval"));
   Serial.println(F("reset -- reset to factory (but you must explicitly save to eprom)"));
@@ -190,7 +190,7 @@ void help() {
   Serial.println(F("load -- load from eprom (version must match)"));
   Serial.println(F("tuning[?/=true/=false] -- print/set/clear auto tune (not very effective)"));
   Serial.println(F("kX[?/=num] -- print or set PID parameter (X = p,i, or d)"));
-  Serial.println(F("t[?=num[h/m/s]] -- print or set time (ex: 't=3h15m' or 't=33.33s')"));
+  Serial.println(F("t[?/=num[h/m/s]] -- print or set time (ex: 't=3h15m' or 't=33.33s')"));
   Serial.println(F("profile[?/=..] -- print or set temp profile.  "));
   Serial.println(F("  'profile=1m 25c 0.5h 1000f 1h30m 25c' would be off for 1 minutes, "));
   Serial.println(F("  then start at 1m at 25c increasing to 1000f at 31m then decreasing"));
@@ -199,93 +199,165 @@ void help() {
   Serial.println(F(""));
   Serial.println(F("A command must be less than 80 characters and the temperature profile must"));
   Serial.println(F("have less than 16 time/temp set points."));
+
+  return true;
 }
 
+bool cmd_reset(char *& str) {
+  config.reset();
+  pidSetup();
+  return true;
+}
+
+bool cmd_save(char *& str) {
+  config.save();
+  return true;
+}
+
+bool cmd_load(char *& str) {
+  if (config.load()) {
+    pidSetup();
+    return true;
+  }
+  return false;
+}
+
+bool cmd_fahrenheit(char *& str) {
+  config.tempUnit='f';
+  return true;
+}
+
+bool cmd_celcius(char *& str) {
+  config.tempUnit='c';
+  return true;
+}
+
+bool cmd_print(char *& str) {
+  if (strncmp(str,"=",1)==0) {
+    str += 1;
+    time(str,config.serialInterval);
+    serialTimeout=t;
+    return true;
+  }
+  if (strncmp(str,"?",1)==0) {
+    str += 1;
+    Serial.print("print"); Serial.print('=');
+    Serial.println(config.serialInterval,1);
+    return true;
+  }
+  return false;
+}
+
+bool cmd_tuning(char *& str) {
+  if (strncmp(str,"=true",5)==0) { str += 5; tuning=true; return true; }
+  if (strncmp(str,"=false",6)==0)  { str += 6; tuning=false; return true; }
+  if (strncmp(str,"?",1)==0) { 
+    str += 1; 
+    Serial.print("tuning");
+    Serial.print('=');
+    Serial.println(tuning?"true":"false"); 
+    return true; 
+  }
+  return false;
+}
+
+bool kx(char *& str, char c, double *p) {
+  if (strncmp(str,"=",1)==0) {
+    str += 1;
+    char u;
+    num(str,*p,u);
+    pidSetup();
+    return true;
+  }
+  if (strncmp(str,"?",1)==0) {
+    str += 1;
+    Serial.print('k'); Serial.print(c); Serial.print('='); Serial.print(*p,6);
+    return true;
+  }
+  return false;
+}
+
+bool cmd_kp(char *& str) { return kx(str,'p',&config.Kp); }
+bool cmd_ki(char *& str) { return kx(str,'i',&config.Ki); }
+bool cmd_kd(char *& str) { return kx(str,'d',&config.Kd); }
+
+bool cmd_t(char *& str) {
+  if (strncmp(str,"=",1)==0) { 
+    str += 1; 
+    double t1; 
+    if (time(str,t1)) {
+      t0=millis()/1000.0-t1;
+      pidTimeout=serialTimeout=t1;
+      pidSetup();
+      return true;
+    }
+    return false;
+  }
+  if (strncmp(str,"?",1)==0) {
+    str += 1;
+    Serial.print("t=");
+    Serial.println(t,6);
+    return true;
+  }
+  return false;
+}
+
+bool cmd_profile(char *& str) {
+  if (strncmp(str,"=",1)==0) {
+    str += 1;
+    double sec,kel;
+    config.profile.reset();
+    while (time(str,sec) && temp(str,kel)) config.profile.add(sec,kel);
+    config.profile.print();    
+    return true;
+  }
+  if (strncmp(str,"?",1)==0) {
+    str += 1;
+    config.profile.print();
+    Serial.print("profile"); Serial.print('=');
+    for (int i=0; i<config.profile.nTimeVsTemps; ++i) {
+      double sec=config.profile.timeVsTemps[i].time-(i>0?config.profile.timeVsTemps[i-1].time:0.0);
+      if (i > 0) Serial.print(' ');
+      time(sec);
+      Serial.print(' ');
+      temp(config.profile.timeVsTemps[i].temp);
+    }
+    Serial.println();
+    return true;
+  }
+  return false;
+}
+
+
+#define CMD(head)                                         \
+  if (strncmp(str,#head,strlen(#head))==0) {              \
+    str += strlen(#head);                                 \
+    if (cmd_ ## head(str)) {                                      \
+      Serial.print(F(#head));                             \
+      Serial.println(F(" ok"));                            \
+    } else {                                              \
+      Serial.print(F(#head));                             \
+      Serial.println(F(" failed"));                        \
+    }                                                     \
+    return;                                               \
+  }
+
+  
 void cmd(char *&str) {
   while (*str == ' ') ++str;
-  if (strncmp(str,"help",4)==0) { str += 4; help(); return; }  
-  else if (strncmp(str,"reset",5)==0) { str += 5; config.reset(); pidSetup(); return; }
-  else if (strncmp(str,"save",4)==0) { str += 4; config.save(); return; }
-  else if (strncmp(str,"load",4)==0) { str += 4; config.load(); pidSetup(); return; }
-  else if (strncmp(str,"fahrenheit",10)==0) { str += 10; config.tempUnit='f'; return; }
-  else if (strncmp(str,"celcius",7)==0) { str += 7; config.tempUnit='c'; return; }    
-  else if (strncmp(str,"print",5)==0) {
-    str += 5;
-    if (strncmp(str,"=",1)==0) {
-      str += 1;
-      time(str,config.serialInterval);
-      serialTimeout=t;
-      return;
-    }
-    if (strncmp(str,"?",1)==0) {
-      str += 1;
-      Serial.print("print"); Serial.print('=');
-      Serial.println(config.serialInterval,1);
-    }
-  }
-  else if (strncmp(str,"tuning",6)==0) {
-    str += 6;
-    if (strncmp(str,"=true",5)==0) { str += 5; tuning=true; return; }
-    if (strncmp(str,"=false",6)==0)  { str += 6; tuning=false; return; }
-    if (strncmp(str,"?",1)==0) { 
-      str += 1; 
-      Serial.print("tuning"); Serial.print('='); Serial.println(tuning?"true":"false"); 
-      return; 
-    }
-  }
-  else if (strncmp(str,"kp",2)==0 || strncmp(str,"ki",2)==0 || strncmp(str,"kd",2) == 0) {
-    double *p; char c=str[1];
-    str += 2;
-    if (c == 'p') p=&config.Kp;
-    if (c == 'i') p=&config.Ki;
-    if (c == 'd') p=&config.Kd;
-    if (strncmp(str,"=",1)==0) {
-      str += 1;
-      char u;
-      num(str,*p,u);
-      pidSetup();
-      return;
-    }
-    if (strncmp(str,"?",1)==0) {
-      str += 1;
-      Serial.print('k'); Serial.print(c); Serial.print('='); Serial.print(*p,6);
-      return;
-    }
-  }
-  else if (strncmp(str,"t",1)==0) {
-    str += 1;
-    if (strncmp(str,"=",1)==0) { 
-      str += 1; 
-      double t1; 
-      if (time(str,t1)) { t0=millis()/1000.0-t1; pidTimeout=serialTimeout=t1; pidSetup(); }
-      return; 
-    } 
-    if (strncmp(str,"?",1)==0) { str += 1; Serial.print("t="); Serial.println(t,6); return; }
-  }
-  else if (strncmp(str,"profile",7)==0) {
-    str += 7;
-    if (strncmp(str,"=",1)==0) {
-      str += 1;
-      double sec,kel;
-      config.profile.reset();
-      while (time(str,sec) && temp(str,kel)) config.profile.add(sec,kel);
-      return;
-    }
-    if (strncmp(str,"?",1)==0) {
-      str += 1;
-      config.profile.print();
-      Serial.print("profile"); Serial.print('=');
-      for (int i=0; i<config.profile.nTimeVsTemps; ++i) {
-        double sec=config.profile.timeVsTemps[i].time-(i>0?config.profile.timeVsTemps[i-1].time:0.0);
-        if (i > 0) Serial.print(' ');
-        time(sec);
-        Serial.print(' ');
-        temp(config.profile.timeVsTemps[i].temp);
-      }
-      Serial.println();
-      return;
-    }
-  }
+  CMD(help);
+  CMD(reset);
+  CMD(save);
+  CMD(load);
+  CMD(fahrenheit);
+  CMD(celcius);
+  CMD(print);
+  CMD(tuning);
+  CMD(kp);
+  CMD(ki);
+  CMD(kd);
+  CMD(t);
+  CMD(profile);
   Serial.print('?');
   while (*str != 0 && *str != ' ') {
     Serial.print(*str);
