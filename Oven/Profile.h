@@ -10,7 +10,7 @@
 #define F2K(f) ((5.0/9.0)*double(f-32.0)+273.16)
 
 struct Profile {
-  enum { maxTimeVsTemps = 16 };
+  enum { maxTimeVsTemps = 20 };
   struct TimeVsTemp {
     double time;
     double temp;

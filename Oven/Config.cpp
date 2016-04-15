@@ -15,7 +15,7 @@ bool Config::match() {
   for (i=0; i<sizeof(version); ++i) {
     if (EEPROM.read(BASE+i) != version[i]) return false;
   }
-  return (EEPROM.read(BASE+i) == version[i]);
+  return true;
  }
 }
 

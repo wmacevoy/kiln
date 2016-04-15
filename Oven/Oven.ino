@@ -94,7 +94,7 @@ void setup()
   Serial.print("setup.");
 }
 
-char cmdStr[80];
+char cmdStr[101];
 int cmdLen=0;
 
 bool num(char *&str, double &val, char &unit)
@@ -127,13 +127,17 @@ bool num(char *&str, double &val, char &unit)
 
 void time(double sec)
 {
-  int min=floor(sec/60); sec=sec-60*min;
-  int hrs=floor(min/60); min=min-60*hrs;
+  if (sec < 0) { Serial.print("-"); sec=-sec; }
+  uint32_t isec=sec+0.5;
+  uint32_t min=isec/uint32_t(60);
+  isec -= uint64_t(60)*min;
+  uint32_t hrs=min/uint32_t(60);
+  min -= uint32_t(60)*hrs;
 
   if (hrs>0) { Serial.print(hrs); Serial.print('h'); }
   if (min>0) { Serial.print(min); Serial.print('m'); }
-  if (sec>0 || (hrs == 0 && min == 0)) {
-    Serial.print(sec,0); Serial.print('s');
+  if (isec>0 || (hrs == 0 && min == 0)) {
+    Serial.print(isec); Serial.print('s');
   }
 }
 
@@ -191,14 +195,18 @@ bool cmd_help(char *& str) {
   Serial.println(F("tuning[?/=true/=false] -- print/set/clear auto tune (not very effective)"));
   Serial.println(F("kX[?/=num] -- print or set PID parameter (X = p,i, or d)"));
   Serial.println(F("t[?/=num[h/m/s]] -- print or set time (ex: 't=3h15m' or 't=33.33s')"));
-  Serial.println(F("profile[?/=..] -- print or set temp profile.  "));
+  Serial.println(F("profile[?/=/+=..] -- print/set(=)/append(+=) temp profile.  "));
   Serial.println(F("  'profile=1m 25c 0.5h 1000f 1h30m 25c' would be off for 1 minutes, "));
   Serial.println(F("  then start at 1m at 25c increasing to 1000f at 31m then decreasing"));
   Serial.println(F("  to 25c at 2h1m when it turns off.  Valid time units are h, m, and s."));
   Serial.println(F("  Valid temp units are k, c, and f."));
   Serial.println(F(""));
-  Serial.println(F("A command must be less than 80 characters and the temperature profile must"));
-  Serial.println(F("have less than 16 time/temp set points."));
+  Serial.print(F("A command must be less than "));
+  Serial.print(sizeof(cmdStr)-1);
+  Serial.println(F(" characters and the temperature profile must"));
+  Serial.print(F("have less than "));
+  Serial.print(Profile::maxTimeVsTemps);
+  Serial.println(F(" time/temp set points."));
 
   return true;
 }
@@ -303,13 +311,24 @@ bool cmd_t(char *& str) {
 }
 
 bool cmd_profile(char *& str) {
+  bool append=false;
+  bool ok=true;
+  if (*str == '+') { append=true; ++str; }
   if (strncmp(str,"=",1)==0) {
     str += 1;
     double sec,kel;
-    config.profile.reset();
-    while (time(str,sec) && temp(str,kel)) config.profile.add(sec,kel);
-    config.profile.print();    
-    return true;
+    if (!append) config.profile.reset();
+    while (time(str,sec) && temp(str,kel)) {
+      ok=config.profile.nTimeVsTemps < Profile::maxTimeVsTemps;
+      config.profile.add(sec,kel);
+    }
+    config.profile.print();
+    if (!ok) {
+      Serial.print(F("Too many set points (maximum of "));
+      Serial.print(Profile::maxTimeVsTemps);
+      Serial.println(")");
+    }
+    return ok;
   }
   if (strncmp(str,"?",1)==0) {
     str += 1;
@@ -371,6 +390,10 @@ void serialLoop()
   if(Serial.available()) {
     char b = Serial.read();
     if (b == '\r' || b == '\n') {
+      if (cmdLen >= sizeof(cmdStr)-1) {
+         Serial.print("command truncated: ");
+         Serial.println(cmdStr);
+      }
       for (char *str=cmdStr; *str != 0; ) cmd(str);
       cmdLen=0; 
     } else if (cmdLen < sizeof(cmdStr)-1) {
