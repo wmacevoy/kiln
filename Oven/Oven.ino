@@ -91,7 +91,7 @@ void setup()
   thermocoupleSetup();
   pidSetup();
   Serial.begin(115200);
-  Serial.print("setup.");
+  Serial.println("setup.");
 }
 
 char cmdStr[101];
@@ -143,17 +143,18 @@ void time(double sec)
 
 bool time(char *&str, double &sec)
 {
+  bool set=false;
   while (*str == ' ') ++str;
   if (*str == 0) return false;
   sec=0;
   double val; char unit;
   while (num(str,val,unit)) {
-    if (unit == 'h') { sec += H2S(val); }
-    else if (unit == 'm') { sec += M2S(val); }
-    else if (unit == 's') { sec += S2S(val); }
+    if (unit == 'h') { sec += H2S(val); set=true; }
+    else if (unit == 'm') { sec += M2S(val); set=true; }
+    else if (unit == 's') { sec += S2S(val); set=true; }
     else { return false; }
   }
-  return true;
+  return set;
 }
 
 void temp(double kel)
@@ -170,17 +171,18 @@ void temp(double kel)
 
 bool temp(char *&str, double &kel)
 {
+  bool set=false;
   while (*str == ' ') ++str;
   if (*str == 0) return false;
   kel=0;
   double val; char unit;
   while (num(str,val,unit)) {
-    if (unit == 'k') { kel += K2K(val); }
-    else if (unit == 'c') { kel += C2K(val); }
-    else if (unit == 'f') { kel += F2K(val); }
+    if (unit == 'k') { kel += K2K(val); set=true; }
+    else if (unit == 'c') { kel += C2K(val); set=true; }
+    else if (unit == 'f') { kel += F2K(val); set=true; }
     else { return false; }
   }
-  return true;
+  return set;
 }
 
 bool cmd_help(char *& str) {
@@ -391,10 +393,10 @@ void serialLoop()
     char b = Serial.read();
     if (b == '\r' || b == '\n') {
       if (cmdLen >= sizeof(cmdStr)-1) {
-         Serial.print("command truncated: ");
-         Serial.println(cmdStr);
+        Serial.println("too long.");
+      }  else {
+        for (char *str=cmdStr; *str != 0; ) cmd(str);
       }
-      for (char *str=cmdStr; *str != 0; ) cmd(str);
       cmdLen=0; 
     } else if (cmdLen < sizeof(cmdStr)-1) {
       cmdStr[cmdLen]=b;
