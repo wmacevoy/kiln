@@ -1,31 +1,32 @@
 #include <PID_v1.h>
 #include <PID_AutoTune_v0.h>
+// Adafruit MAX31855 library with NIST type K linearization in readCelsius()
+// (adafruit/Adafruit-MAX31855-library PR #48; see README.md)
 #include <Adafruit_MAX31855.h>
 #include <SPI.h>
 #include <EEPROM.h>
 
-// needed for K-Type thermocouple
-// https://github.com/wmacevoy/Adafruit-MAX31855-library
-#include <Adafruit_KHighResMAX31855.h>
-
-// https://github.com/wmacevoy/ACZCPWM
+// https://github.com/wmacevoy/ACZCPWM (Library Manager: ACZCPWM)
 #include <ACZCPWM.h>
-
-// needed for ACZCPWM
-// https://github.com/PaulStoffregen/TimerOne
-#include <TimerOne.h>
 
 #include "Config.h"
 
 const uint8_t zeroCrossDetectPin = 2;
-// Arduino Pin 2  --- 500kΩ resistor to AC phase/hot (black US/brown UK)
-// Arduino GND    --- 500kΩ resistor to AC neutral (white US/blue UK)
+// Arduino Pin 2 --- isolated zero-cross detector output (H11AA1 + 47kΩ
+// pull-up).  See the ACZCPWM README "Wiring" section.  Never wire an
+// Arduino pin to mains through resistors alone.
 
 
 bool tuning = false;
 
 const uint8_t heaterRelayPin = 13;
 const uint8_t heaterGroundPin = 12;
+// Full AC cycles (ACZCPWM default) in sigma-delta mode: the PID changes
+// the duty every second, and sigma-delta carries each setting's rounding
+// error into the next instead of dropping it, so the energy delivered
+// stays within half a cycle of the energy requested.  period and dither
+// are unused in this mode; without setSigmaDelta() they give dithered PWM
+// over 4 * 2^5 = 128 cycles (about 2.1 s at 60 Hz).
 const uint8_t heaterPeriod = 4;
 const uint8_t heaterDither = 5;
 
@@ -35,6 +36,7 @@ void heaterSetup() {
   digitalWrite(heaterGroundPin,LOW);
   pinMode(heaterGroundPin,OUTPUT);
   heater.setup(zeroCrossDetectPin, heaterRelayPin, heaterPeriod, heaterDither);
+  heater.setSigmaDelta();
   heater.setDuty(0);
 }
 
@@ -45,15 +47,25 @@ const uint8_t thermocoupleDOPin = 9;
 const uint8_t thermocoupleCSPin = 10;
 const uint8_t thermocoupleCLKPin = 11;
 
-// Modifed for Type K thermocouple with high resolution (slow) corrections
-Adafruit_KHighResMAX31855 thermocouple(thermocoupleCLKPin,thermocoupleCSPin,thermocoupleDOPin);
+// K-type thermocouple amplifier (software SPI)
+Adafruit_MAX31855 thermocouple(thermocoupleCLKPin,thermocoupleCSPin,thermocoupleDOPin);
 
 void thermocoupleSetup() {
   digitalWrite(thermocoupleGndPin,LOW);
   digitalWrite(thermocoupleVccPin,HIGH);
   pinMode(thermocoupleGndPin,OUTPUT);
   pinMode(thermocoupleVccPin,OUTPUT);
+  delay(500); // let the MAX31855 power up and finish a conversion
+  thermocouple.begin();
 }
+
+// Kelvin, or NAN on a thermocouple fault (open, shorted).
+double readKelvin() {
+  double c = thermocouple.readCelsius();
+  return isnan(c) ? NAN : C2K(c);
+}
+
+bool sensorFault = true; // until the first good reading
 
 const uint8_t pidMode=AUTOMATIC;
 
@@ -72,10 +84,13 @@ PID_ATune pidATune(&temperatureMeasured,&powerOutput);
 
 void pidSetup()
 {
-  temperatureMeasured = thermocouple.readKelvin();
+  temperatureMeasured = readKelvin();
   temperatureGoal = temperatureMeasured;
+  powerOutput = 0;
+  pid.SetMode(MANUAL); // re-initialize from the current reading
   pid.SetMode(pidMode);
   pid.SetTunings(config.Kp,config.Ki,config.Kd);
+  sensorFault = isnan(temperatureMeasured);
 }
 
 double t=0;
@@ -159,7 +174,7 @@ bool time(char *&str, double &sec)
 
 void temp(double kel)
 {
-  double cel=kel-273.16;
+  double cel=kel-273.15;
   double fah=(9.0/5.0)*cel+32.0;
   if (config.tempUnit == 'c') {
     Serial.print(cel,1); Serial.print("c");
@@ -193,7 +208,6 @@ bool cmd_help(char *& str) {
   Serial.println(F("load  -- load from eprom (version must match)"));
   Serial.println(F("fahrenheit -- use fahrenheit"));
   Serial.println(F("celcius -- use celcius"));
-  Serial.println(F("load -- load from eprom (version must match)"));
   Serial.println(F("tuning[?/=true/=false] -- print/set/clear auto tune (not very effective)"));
   Serial.println(F("kX[?/=num] -- print or set PID parameter (X = p,i, or d)"));
   Serial.println(F("t[?/=num[h/m/s]] -- print or set time (ex: 't=3h15m' or 't=33.33s')"));
@@ -281,7 +295,7 @@ bool kx(char *& str, char c, double *p) {
   }
   if (strncmp(str,"?",1)==0) {
     str += 1;
-    Serial.print('k'); Serial.print(c); Serial.print('='); Serial.print(*p,6);
+    Serial.print('k'); Serial.print(c); Serial.print('='); Serial.println(*p,6);
     return true;
   }
   return false;
@@ -423,8 +437,22 @@ void pidLoop()
     pidTimeout += 1;
 
     temperatureGoal = config.profile(t);
-    temperatureMeasured = thermocouple.readKelvin();
-    pid.Compute();
+    temperatureMeasured = readKelvin();
+    if (isnan(temperatureMeasured)) {
+      // thermocouple fault: never heat blind
+      sensorFault = true;
+      tuning = false; // abort any auto-tune
+      powerOutput = 0;
+    } else {
+      if (sensorFault) {
+        // (re)start the PID from this reading, discarding any NaN state
+        sensorFault = false;
+        powerOutput = 0;
+        pid.SetMode(MANUAL);
+        pid.SetMode(pidMode);
+      }
+      pid.Compute();
+    }
     if (isnan(temperatureGoal) || temperatureGoal <= 0) {
       powerOutput = 0;
     }
@@ -432,7 +460,12 @@ void pidLoop()
 }
 
 void heaterLoop() {
-  heater.setDuty(powerOutput/255.0);
+  // Final guard, after tuneLoop() which can overwrite powerOutput.
+  if (sensorFault || isnan(temperatureGoal) || temperatureGoal <= 0) {
+    heater.setDuty(0);
+  } else {
+    heater.setDuty(powerOutput/255.0);
+  }
 }
 
 void tuneLoop()

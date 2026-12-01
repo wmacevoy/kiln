@@ -6,8 +6,8 @@
 #define HMS(h,m,s) (H2S(h)+M2S(m)+S2S(s))
 
 #define K2K(k) (double(k))
-#define C2K(c) (double(c)+273.16)
-#define F2K(f) ((5.0/9.0)*double(f-32.0)+273.16)
+#define C2K(c) (double(c)+273.15)
+#define F2K(f) ((5.0/9.0)*double(f-32.0)+273.15)
 
 struct Profile {
   enum { maxTimeVsTemps = 20 };
