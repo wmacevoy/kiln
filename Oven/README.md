@@ -25,7 +25,7 @@ A command must be less than 80 characters and the temperature profile must have 
 
 Install from the Arduino Library Manager:
 
-* **ACZCPWM** (1.0.1 or later): dithered, full-cycle control of the zero-cross SSR.  No TimerOne needed.
+* **ACZCPWM** (1.1.0 or later): full-cycle, sigma-delta control of the zero-cross SSR (`setSigmaDelta()`), with a zero-cross fail-safe.  No TimerOne needed.
 * **PID** by Brett Beauregard, and **PID_AutoTune_v0** from <https://github.com/br3ttb/Arduino-PID-AutoTune-Library>.
 * **Adafruit MAX31855 library** (and its dependency Adafruit BusIO).
 

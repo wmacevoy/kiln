@@ -21,8 +21,12 @@ bool tuning = false;
 
 const uint8_t heaterRelayPin = 13;
 const uint8_t heaterGroundPin = 12;
-// Full AC cycles (ACZCPWM default): dither cycle = 4 * 2^5 = 128 cycles,
-// about 2.1 s at 60 Hz, resolution 1/256 of full power.
+// Full AC cycles (ACZCPWM default) in sigma-delta mode: the PID changes
+// the duty every second, and sigma-delta carries each setting's rounding
+// error into the next instead of dropping it, so the energy delivered
+// stays within half a cycle of the energy requested.  period and dither
+// are unused in this mode; without setSigmaDelta() they give dithered PWM
+// over 4 * 2^5 = 128 cycles (about 2.1 s at 60 Hz).
 const uint8_t heaterPeriod = 4;
 const uint8_t heaterDither = 5;
 
@@ -32,6 +36,7 @@ void heaterSetup() {
   digitalWrite(heaterGroundPin,LOW);
   pinMode(heaterGroundPin,OUTPUT);
   heater.setup(zeroCrossDetectPin, heaterRelayPin, heaterPeriod, heaterDither);
+  heater.setSigmaDelta();
   heater.setDuty(0);
 }
 
